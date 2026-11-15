@@ -99,6 +99,11 @@ func _run():
 		print("dopo: tabella visibile=", main.tabella.visible, " rect=", main.tabella.get_global_rect(), " vis_tree=", main.tabella.is_visible_in_tree(), " mod=", main.tabella.modulate, " off=", main.tabella.offset_top, ",", main.tabella.offset_bottom, " anch=", main.tabella.anchor_top, " par=", main.tabella.get_parent().get_global_rect(), " min=", main.tabella.get_combined_minimum_size())
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shot_tabella.png")
 		print("shot tabella")
+	if modo == "tiro":
+		main._tabella_tiro({"tipo": "diplomazia", "dadi": [5, 4], "mod": 2, "esito": "nessun effetto", "paese": "TUR", "soglia": 13, "asse": true, "alleati": true})
+		for i in 14: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shot_tiro.png")
+		print("shot tiro")
 	if modo == "regole":
 		main._mostra_regole()
 		await shot("regole")

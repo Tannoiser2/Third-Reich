@@ -51,6 +51,8 @@ var tabella: PanelContainer
 var _tab_tween: Tween
 var _attesa_tabella := 0.0
 var _ultimo_log_visto := 0
+var _ultimo_tiro_visto := 0
+var _coda_tabelle: Array = []     # animazioni in attesa: [nome, colonne, righe, passi, etichette_righe]
 var bottone_tabelle: Button
 var in_partita := false
 var online := false
@@ -789,9 +791,57 @@ func _tabella_logoramento(ul: Dictionary) -> void:
 		"esito": "%d fattori nemici eliminati, %d esagoni conquistati" % [int(ul["c"]), int(ul["h"])]}]
 	_attesa_tabella = maxf(_attesa_tabella, _anima_tabella("TABELLA DEL LOGORAMENTO (perdite / esagoni)", colonne, righe, passi))
 
+## tiri con due dadi (guerra sottomarina, bombardamenti, diplomazia): una riga per ogni somma
+func _tabella_tiro(t: Dictionary) -> void:
+	if not mostra_tabelle or velocita <= 0.0 or tabella == null:
+		return
+	var dadi: Array = t["dadi"]
+	var somma := int(dadi[0]) + int(dadi[1])
+	var mod := int(t.get("mod", 0))
+	var righe := []
+	var etich := []
+	var nome := ""
+	var colonne := []
+	var tit := ""
+	match str(t["tipo"]):
+		"sommergibili":
+			nome = "GUERRA SOTTOMARINA"
+			colonne = ["Totale", "BRP britannici persi"]
+			tit = "Due dadi %+d (anno)" % mod
+			for k in range(2, 13):
+				righe.append([str(k + mod), str(maxi(0, k + mod))])
+		"bombardamenti":
+			nome = "BOMBARDAMENTI STRATEGICI"
+			colonne = ["Totale", "BRP tedeschi persi"]
+			tit = "Due dadi %+d (anno)" % mod
+			for k in range(2, 13):
+				righe.append([str(k + mod), str(maxi(0, k + mod))])
+		"diplomazia":
+			nome = "DIPLOMAZIA: " + Dati.nome(t.get("paese", "")).to_upper()
+			colonne = ["Totale", "Esito"]
+			tit = "Due dadi %+d (differenza dei punti diplomatici)" % mod
+			for k in range(2, 13):
+				var tot := k + mod
+				var e := "nessun effetto"
+				if tot >= int(t.get("soglia", 13)) and t.get("asse", false):
+					e = "con l'Asse"
+				elif tot <= 1 and t.get("alleati", false):
+					e = "con gli Alleati"
+				righe.append([str(tot), e])
+		_:
+			return
+	for k in range(2, 13):
+		etich.append(str(k))
+	var passi := [{"col": 1, "dado": somma - 1, "tit": tit, "pieno": true, "esito": "Dadi %d + %d = %d: %s" % [int(dadi[0]), int(dadi[1]), somma, str(t.get("esito", ""))]}]
+	_attesa_tabella = maxf(_attesa_tabella, _anima_tabella(nome, colonne, righe, passi, etich, "Dadi"))
+
 ## Mostra una tabella con la colonna evidenziata e una riga che scorre fino al tiro del dado;
 ## all'incrocio si evidenzia il risultato. Restituisce la durata dell'animazione.
-func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) -> float:
+func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array, etich_righe := [], testa_righe := "Dado") -> float:
+	# se una tabella è già in corso, questa aspetta il suo turno
+	if _tab_tween != null and _tab_tween.is_valid() and _tab_tween.is_running() and tabella.visible:
+		_coda_tabelle.append([nome, colonne, righe, passi, etich_righe, testa_righe])
+		return 0.0
 	if _tab_tween != null and _tab_tween.is_valid():
 		_tab_tween.kill()
 	for c in tabella.get_children():
@@ -813,7 +863,7 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) ->
 	var celle := []   # [riga][colonna] -> StyleBoxFlat
 	var etich := []
 	# intestazione
-	g.add_child(_cella("Dado", Color(0.25, 0.22, 0.18), Color(0.95, 0.9, 0.78))[0])
+	g.add_child(_cella(testa_righe, Color(0.25, 0.22, 0.18), Color(0.95, 0.9, 0.78))[0])
 	var testa := []
 	for c in colonne:
 		var ce := _cella(str(c), Color(0.25, 0.22, 0.18), Color(0.95, 0.9, 0.78))
@@ -822,7 +872,7 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) ->
 	for i in righe.size():
 		var riga_s := []
 		var riga_l := []
-		var cd := _cella(str(i + 1), Color(0.35, 0.31, 0.26), Color(0.95, 0.9, 0.78))
+		var cd := _cella(str(etich_righe[i]) if i < etich_righe.size() else str(i + 1), Color(0.35, 0.31, 0.26), Color(0.95, 0.9, 0.78))
 		g.add_child(cd[0])
 		riga_s.append(cd[1])
 		riga_l.append(cd[2])
@@ -836,7 +886,8 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) ->
 	var lab_esito := _etichetta("", 17, F_GRASSETTO, Color(0.6, 0.08, 0.05))
 	v.add_child(lab_esito)
 	tabella.visible = true
-	tabella.offset_right = tabella.offset_left + 70 + 64 * colonne.size()
+	tabella.offset_right = tabella.offset_left + 20
+	tabella.reset_size()
 	_sistema_tabella.call_deferred()
 	# animazione
 	var umano: bool = umani.get(m.s["lato"], false)
@@ -849,6 +900,7 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) ->
 		var dado: int = int(p["dado"])
 		var tit: String = p["tit"]
 		var es: String = p["esito"]
+		var pieno: bool = p.get("pieno", false)
 		_tab_tween.tween_callback(func():
 			lab_tit.text = tit
 			lab_esito.text = ""
@@ -876,20 +928,27 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array) ->
 		_tab_tween.tween_callback(func():
 			celle[dado - 1][col + 1].bg_color = Color(0.72, 0.1, 0.06)
 			etich[dado - 1][col + 1].add_theme_color_override("font_color", Color(1, 0.97, 0.9))
-			lab_esito.text = "Dado %d: %s" % [dado, es])
+			lab_esito.text = es if pieno else "Dado %d: %s" % [dado, es])
 		_tab_tween.tween_interval(tenuta)
 		durata += tenuta
 	var ultimo := _tab_tween
 	_tab_tween.tween_callback(func():
-		if _tab_tween == ultimo:
-			tabella.visible = false)
+		if _tab_tween != ultimo:
+			return
+		if _coda_tabelle.is_empty():
+			tabella.visible = false
+		else:
+			var a: Array = _coda_tabelle.pop_front()
+			_tab_tween = null
+			_anima_tabella(a[0], a[1], a[2], a[3], a[4], a[5]))
 	return durata
 
 ## la tabella resta appoggiata al bordo inferiore, qualunque sia la sua altezza
 func _sistema_tabella() -> void:
-	var h := tabella.get_combined_minimum_size().y
+	var mn := tabella.get_combined_minimum_size()
 	tabella.offset_bottom = -12
-	tabella.offset_top = -12 - h
+	tabella.offset_top = -12 - mn.y
+	tabella.offset_right = tabella.offset_left + mn.x
 
 ## cella della tabella: [contenitore, stile, etichetta]
 func _cella(testo: String, fondo: Color, inchiostro: Color) -> Array:
@@ -901,7 +960,7 @@ func _cella(testo: String, fondo: Color, inchiostro: Color) -> Array:
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.custom_minimum_size = Vector2(62, 26)
+	pc.custom_minimum_size = Vector2(maxf(62.0, 10.0 * testo.length() + 12.0), 26)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := _etichetta(testo, 15, F_NUMERI, inchiostro)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -930,6 +989,10 @@ func _dopo_decisione(d: Dictionary, res: Dictionary, prima := {}) -> void:
 	if int(ul.get("n", 0)) > _ultimo_log_visto:
 		_ultimo_log_visto = int(ul.get("n", 0))
 		_tabella_logoramento(ul)
+	for tiro in m.s.get("tiri", []):
+		if int(tiro.get("n", 0)) > _ultimo_tiro_visto:
+			_ultimo_tiro_visto = int(tiro["n"])
+			_tabella_tiro(tiro)
 	if t == "attacca" and res.has("risultato"):
 		var r: Dictionary = res["risultato"]
 		var testo: String = r.get("testo", "")

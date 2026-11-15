@@ -730,11 +730,19 @@ func _inizio_anno() -> void:
 		# Advanced: guerra strategica e aiuti
 		if advanced():
 			if p == "GB" and in_guerra("GER", "GB") and int(s["anno"]) >= 1940:
-				var sub := _dado() + _dado() + (2 if int(s["anno"]) <= 1942 else 0) - (2 if int(s["anno"]) >= 1943 else 0)
+				var d1 := _dado()
+				var d2 := _dado()
+				var mod := (2 if int(s["anno"]) <= 1942 else 0) - (2 if int(s["anno"]) >= 1943 else 0)
+				var sub := d1 + d2 + mod
+				_registra_tiro({"tipo": "sommergibili", "dadi": [d1, d2], "mod": mod, "esito": "-%d BRP britannici" % maxi(0, sub)})
 				totale -= maxi(0, sub)
 				righe.append("sommergibili tedeschi: -%d BRP britannici" % maxi(0, sub))
 			if p == "GER" and int(s["anno"]) >= 1943 and attiva("USA"):
-				var bom := _dado() + _dado() + (int(s["anno"]) - 1943) * 3
+				var d1 := _dado()
+				var d2 := _dado()
+				var mod := (int(s["anno"]) - 1943) * 3
+				var bom := d1 + d2 + mod
+				_registra_tiro({"tipo": "bombardamenti", "dadi": [d1, d2], "mod": mod, "esito": "-%d BRP tedeschi" % bom})
 				totale -= bom
 				righe.append("bombardamenti alleati: -%d BRP tedeschi" % bom)
 			if p == "GER" and lato(controllo(_id_citta("Ploesti"))) != "asse":
@@ -753,6 +761,17 @@ func _inizio_anno() -> void:
 # =====================================================================================
 # Diplomazia (Advanced)
 # =====================================================================================
+
+## tiri sulle tabelle (per la grafica): l'interfaccia li mostra in ordine, riconoscendoli dal numero
+func _registra_tiro(t: Dictionary) -> void:
+	var lista: Array = s.get("tiri", [])
+	var n := int(s.get("n_tiri", 0)) + 1
+	s["n_tiri"] = n
+	t["n"] = n
+	lista.append(t)
+	if lista.size() > 20:
+		lista = lista.slice(-20)
+	s["tiri"] = lista
 
 func punti_diplomatici(l: String) -> int:
 	var dp := 3
@@ -783,7 +802,9 @@ func _risolvi_diplomazia() -> void:
 			continue
 		if s["min"][m]["st"] != "neutrale":
 			continue
-		var tiro := _dado() + _dado() + (a - b)
+		var d1 := _dado()
+		var d2 := _dado()
+		var tiro := d1 + d2 + (a - b)
 		var esito := "nessun effetto"
 		var verso_asse := ["HUN", "RUM", "BUL", "FIN", "SPA", "TUR", "SWE", "JUG", "GRE", "PER", "IRL", "POR"]
 		var verso_alleati := ["TUR", "GRE", "JUG", "PER", "SWE", "POR", "SPA"]
@@ -795,6 +816,8 @@ func _risolvi_diplomazia() -> void:
 			_attiva_minore(m, "alleati", "")
 			esito = "si schiera con gli Alleati"
 		righe.append("%s (tiro %d): %s" % [Dati.nome(m), tiro, esito])
+		_registra_tiro({"tipo": "diplomazia", "dadi": [d1, d2], "mod": a - b, "esito": esito, "paese": m,
+			"soglia": soglia, "asse": verso_asse.has(m), "alleati": verso_alleati.has(m) and int(s["anno"]) >= 1942})
 	s["dp"] = {}
 	if righe.size() > 0:
 		_log("Diplomazia: " + "; ".join(righe) + ".")

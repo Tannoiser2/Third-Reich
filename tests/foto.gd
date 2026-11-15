@@ -95,9 +95,12 @@ func _run():
 		main._aggiorna()
 		await main._decidi({"t": "attacca", "h": main.attacco["h"], "u": main.attacco["u"], "av": main.attacco.get("av", [])})
 		print("tabella visibile=", main.tabella.visible, " toast=", main.toast.visible, " figli=", main.tabella.get_child_count(), " mostra=", main.mostra_tabelle, " vel=", main.velocita)
-		for i in 12: await process_frame
-		print("dopo: tabella visibile=", main.tabella.visible, " rect=", main.tabella.get_global_rect(), " vis_tree=", main.tabella.is_visible_in_tree(), " mod=", main.tabella.modulate, " off=", main.tabella.offset_top, ",", main.tabella.offset_bottom, " anch=", main.tabella.anchor_top, " par=", main.tabella.get_parent().get_global_rect(), " min=", main.tabella.get_combined_minimum_size())
-		root.get_viewport().get_texture().get_image().save_png("/tmp/shot_tabella.png")
+		# fotogrammi in tempi diversi dell'animazione (colonne, righe, risultato)
+		var t0 := Time.get_ticks_msec()
+		for tempo in [300, 900, 1700]:
+			while Time.get_ticks_msec() - t0 < tempo:
+				await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shot_tabella_%d.png" % tempo)
 		print("shot tabella")
 	if modo == "tiro":
 		main._tabella_tiro({"tipo": "diplomazia", "dadi": [5, 4], "mod": 2, "esito": "nessun effetto", "paese": "TUR", "soglia": 13, "asse": true, "alleati": true})

@@ -754,6 +754,7 @@ func _cambia_tabelle() -> void:
 func _aggiorna_bottone_tabelle() -> void:
 	if bottone_tabelle != null:
 		bottone_tabelle.text = "Tabelle: sì" if mostra_tabelle else "Tabelle: no"
+		bottone_tabelle.tooltip_text = "Mostra o nasconde le tabelle animate dei tiri di dado"
 
 const DESCR_CRT := {"D": "difensore eliminato", "A": "attaccante eliminato", "Ex": "scambio",
 	"CA": "contrattacco del difensore", "CA1": "contrattacco del difensore (colonna -1)",
@@ -901,16 +902,36 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array, et
 		var tit: String = p["tit"]
 		var es: String = p["esito"]
 		var pieno: bool = p.get("pieno", false)
+		# 1. si azzera la tabella e si mostra il titolo del tiro
 		_tab_tween.tween_callback(func():
 			lab_tit.text = tit
 			lab_esito.text = ""
 			for i in celle.size():
+				celle[i][0].bg_color = Color(0.35, 0.31, 0.26)
 				for j in range(1, celle[i].size()):
 					celle[i][j].bg_color = base
 					etich[i][j].add_theme_color_override("font_color", C_INCHIOSTRO)
-				celle[i][col + 1].bg_color = Color(0.98, 0.84, 0.42))
-		_tab_tween.tween_interval(0.25)
-		durata += 0.25
+			for j in testa.size():
+				testa[j].bg_color = Color(0.25, 0.22, 0.18))
+		_tab_tween.tween_interval(0.15)
+		durata += 0.15
+		# 2. l'evidenziazione scorre sulle colonne e si ferma su quella del rapporto
+		for c in col + 1:
+			var cc := c
+			var ultima: bool = c == col
+			_tab_tween.tween_callback(func():
+				for j in testa.size():
+					testa[j].bg_color = Color(0.25, 0.22, 0.18)
+				testa[cc].bg_color = Color(0.85, 0.55, 0.1) if ultima else Color(0.55, 0.42, 0.2)
+				for i in celle.size():
+					for j in range(1, celle[i].size()):
+						celle[i][j].bg_color = base
+					celle[i][cc + 1].bg_color = Color(0.98, 0.84, 0.42) if ultima else Color(0.95, 0.9, 0.7))
+			_tab_tween.tween_interval(passo_t * 0.8)
+			durata += passo_t * 0.8
+		_tab_tween.tween_interval(0.2)
+		durata += 0.2
+		# 3. la riga scorre dall'alto e si ferma al tiro del dado
 		for i in dado:
 			var ii := i
 			_tab_tween.tween_callback(func():
@@ -919,12 +940,24 @@ func _anima_tabella(nome: String, colonne: Array, righe: Array, passi: Array, et
 					for j in range(1, celle[k].size()):
 						if j != col + 1:
 							celle[k][j].bg_color = base
+						else:
+							celle[k][j].bg_color = Color(0.98, 0.84, 0.42)
 				celle[ii][0].bg_color = Color(0.2, 0.4, 0.75)
 				for j in range(1, celle[ii].size()):
 					if j != col + 1:
-						celle[ii][j].bg_color = Color(0.74, 0.83, 0.95))
+						celle[ii][j].bg_color = Color(0.74, 0.83, 0.95)
+					else:
+						celle[ii][j].bg_color = Color(0.95, 0.65, 0.35))
 			_tab_tween.tween_interval(passo_t)
 			durata += passo_t
+		# 4. incrocio: il risultato lampeggia e resta evidenziato
+		for k in 3:
+			var acceso: bool = k % 2 == 0
+			_tab_tween.tween_callback(func():
+				celle[dado - 1][col + 1].bg_color = Color(0.72, 0.1, 0.06) if acceso else Color(0.98, 0.84, 0.42)
+				etich[dado - 1][col + 1].add_theme_color_override("font_color", Color(1, 0.97, 0.9) if acceso else C_INCHIOSTRO))
+			_tab_tween.tween_interval(0.12)
+			durata += 0.12
 		_tab_tween.tween_callback(func():
 			celle[dado - 1][col + 1].bg_color = Color(0.72, 0.1, 0.06)
 			etich[dado - 1][col + 1].add_theme_color_override("font_color", Color(1, 0.97, 0.9))

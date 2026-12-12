@@ -25,7 +25,7 @@ var _evid := {}            # nome -> MultiMeshInstance3D
 var _tex_cache := {}
 var _font: Font
 var _usa_box: MeshInstance3D
-var _tocchi := {}
+var tocco := ToccoMappa.new()   # gesti con le dita: un dito sposta, due dita zoom, rotazione e inclinazione
 var _trascina := false
 var _premuto := false
 var _premuto_pos := Vector2.ZERO
@@ -654,48 +654,23 @@ func esagono_a(pos: Vector2) -> String:
 func _unhandled_input(ev: InputEvent) -> void:
 	if cam == null:
 		return
-	if ev is InputEventScreenTouch:
-		var t: InputEventScreenTouch = ev
-		if t.pressed:
-			_tocchi[t.index] = t.position
-			if _tocchi.size() == 1:
-				_premuto = true
-				_premuto_pos = t.position
-				_trascina = false
-		else:
-			if _tocchi.size() == 1 and _premuto and not _trascina:
-				var id := esagono_a(t.position)
-				if id != "":
-					esagono_cliccato.emit(id)
-			_tocchi.erase(t.index)
-			if _tocchi.is_empty():
-				_premuto = false
+	var g := tocco.evento(ev)
+	if not g.is_empty():
+		# staccando un dito dopo un gesto a due dita la mappa non salta (ci pensa ToccoMappa)
+		if g["clic"]:
+			var id := esagono_a(g["centro"])
+			if id != "":
+				esagono_cliccato.emit(id)
+		distanza /= g["zoom"]
+		imbardata += rad_to_deg(g["ruota"])              # la mappa gira come le dita
+		beccheggio += rad_to_deg(g["inclina"] * 0.004)   # due dita che salgono: vista più radente
+		if g["sposta"] != Vector2.ZERO:
+			_sposta_schermo(g["sposta"])
+		_aggiorna_camera()
 		get_viewport().set_input_as_handled()
 		return
-	if ev is InputEventScreenDrag:
-		var d: InputEventScreenDrag = ev
-		if not _tocchi.has(d.index):
-			_tocchi[d.index] = d.position
-		var prima: Vector2 = _tocchi[d.index]
-		_tocchi[d.index] = d.position
-		if _tocchi.size() == 1:
-			if d.position.distance_to(_premuto_pos) > 10:
-				_trascina = true
-			if _trascina:
-				_sposta_schermo(d.position - prima)
-		elif _tocchi.size() >= 2:
-			_trascina = true
-			var keys := _tocchi.keys()
-			var altro: int = keys[0] if keys[0] != d.index else keys[1]
-			var a: Vector2 = _tocchi[altro]
-			var v_prima := prima - a
-			var v_dopo := d.position - a
-			if v_prima.length() > 4 and v_dopo.length() > 4:
-				distanza *= v_prima.length() / v_dopo.length()
-				imbardata -= rad_to_deg(v_dopo.angle() - v_prima.angle())
-			# trascinamento verticale con due dita: inclinazione
-			beccheggio += (d.position.y - prima.y) * 0.08
-		get_viewport().set_input_as_handled()
+	# il mouse simulato dal tocco va ignorato: il tocco è già gestito sopra
+	if ToccoMappa.mouse_finto(ev):
 		return
 	if ev is InputEventMagnifyGesture:
 		distanza /= (ev as InputEventMagnifyGesture).factor
@@ -733,7 +708,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = ev
-		if _premuto and not _tocchi.size() > 0:
+		if _premuto:
 			if mm.position.distance_to(_premuto_pos) > 6:
 				_trascina = true
 			if _trascina:
